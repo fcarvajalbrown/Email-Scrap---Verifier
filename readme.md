@@ -1,4 +1,5 @@
 # Email Tool CLI
+by Felipe Carvajal Brown
 
 Email scraper and verifier with two separate functions:
 1. **Parse** - Scrape email addresses from webpages
@@ -51,21 +52,66 @@ python main.py parse <URL>
 
 **Options:**
 - `--timeout INT` - Request timeout in seconds (default: 30)
+- `--delay FLOAT` - Delay before request in seconds (default: 2.0, helps avoid rate limiting)
 
 **Example:**
 ```bash
+# Basic scraping with default 2s delay
 python main.py parse https://example.com/contact
+
+# Custom delay to avoid aggressive rate limiting
+python main.py parse --delay 5.0 https://example.com/contact
 ```
 
 **What it does:**
-- Fetches the webpage content
-- Extracts all email addresses using regex
+- Fetches the webpage content with anti-bot headers
+- **Adds configurable delay (default 2 seconds) to avoid rate limiting**
+- Extracts emails from multiple sources:
+  - Visible text content
+  - HTML attributes (href, data-*, etc.)
+  - **Inline CSS and style tags**
+  - **JavaScript/script tags**
+  - **HTML comments**
+  - **Obfuscated patterns** (user[at]domain[dot]com, &#64; entities)
 - Filters out common false positives (images, placeholder emails)
 - Displays unique emails found
 
 ---
 
-### 2. Verify (Check Email Existence)
+### 2. Parse File (Scrape Emails from Documents)
+
+Extract email addresses from local files:
+
+```bash
+python main.py parsefile <FILEPATH>
+```
+
+**Supported formats:**
+- PDF (.pdf)
+- Word Documents (.docx)
+- Text Files (.txt)
+- HTML Files (.html, .htm)
+
+**Example:**
+```bash
+python main.py parsefile document.pdf
+python main.py parsefile contacts.docx
+python main.py parsefile data.txt
+```
+
+**What it does:**
+- Reads local file content
+- Extracts emails from:
+  - PDF: All pages and text layers
+  - DOCX: Paragraphs, tables, headers, footers
+  - TXT: Plain text content
+  - HTML: Same deep parsing as web scraping
+- Detects obfuscated patterns in all formats
+- No network delay needed (local processing)
+
+---
+
+### 3. Verify Email
 
 Verify if an email address exists by connecting to mail server:
 
@@ -134,9 +180,10 @@ email-verifier/
 ## Limitations
 
 **Parse:**
-- Only finds emails visible in HTML source
-- Cannot scrape JavaScript-rendered content
-- May miss emails loaded dynamically
+- Cannot scrape JavaScript-rendered content (SPA frameworks like React, Vue)
+- Respects robots.txt is NOT implemented (be ethical!)
+- Rate limiting still possible on aggressive scraping despite delays
+- Some sites may require longer delays or block scraping entirely
 
 **Verify:**
 - Some mail servers reject verification attempts (Gmail, Outlook, Yahoo)
