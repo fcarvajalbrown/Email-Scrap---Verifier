@@ -10,6 +10,16 @@ Email scraper and verifier with two separate functions:
 pip install -r requirements.txt
 ```
 
+## Quick Start (For Non-Technical Users)
+
+**Windows:** Double-click `run.bat`
+
+**Linux/Mac:** Double-click `run.sh` or run `./run.sh` in terminal
+
+This launches the interactive menu automatically.
+
+---
+
 ## Usage
 
 The tool provides three modes of operation:
