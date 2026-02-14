@@ -12,6 +12,25 @@ pip install -r requirements.txt
 
 ## Usage
 
+The tool provides three modes of operation:
+
+### Interactive Mode (Recommended)
+
+Launch an interactive menu interface:
+
+```bash
+python main.py interactive
+```
+
+**Features:**
+- Visual menu with copyleft logo
+- Select parse or verify without retyping commands
+- Save scraped emails to file
+- Clean, user-friendly interface
+- Press Enter to continue between operations
+
+---
+
 ### 1. Parse (Scrape Emails from Webpage)
 
 Extract all email addresses found on a webpage:
@@ -70,11 +89,16 @@ python main.py verify user@example.com
 email-verifier/
 ├── src/
 │   ├── scraper/              # Web scraping
+│   │   ├── __init__.py
 │   │   └── email_scraper.py
 │   ├── verifier/             # SMTP verification
+│   │   ├── __init__.py
 │   │   └── email_verifier.py
-│   └── cli/                  # CLI commands
-│       └── commands.py
+│   ├── cli/                  # CLI interfaces
+│   │   ├── __init__.py
+│   │   ├── commands.py       # Direct CLI commands
+│   │   └── interactive.py    # Interactive menu
+│   └── __init__.py
 ├── main.py                   # Entry point
 └── requirements.txt
 ```
@@ -105,7 +129,20 @@ email-verifier/
 - May miss emails loaded dynamically
 
 **Verify:**
-- Some mail servers reject verification attempts
+- Some mail servers reject verification attempts (Gmail, Outlook, Yahoo)
+- Spamhaus and other blocklists commonly block verification IPs
 - Catch-all domains always return "valid"
 - Greylisting can cause false "unknown" results
 - Rate limiting may block repeated checks
+
+**Common Spamhaus Block:**
+Many major email providers use Spamhaus to block SMTP verification attempts. If you see "Blocked by spam filter", it means:
+- Your IP is on a blocklist OR the provider blocks all verification attempts
+- The email may still be valid - you just can't verify it via SMTP
+- This is particularly common with Gmail, Outlook, Yahoo, and corporate domains
+
+**Workarounds:**
+1. Use `--show-errors` flag to see detailed connection errors
+2. Run from a different network/VPS with a clean IP reputation
+3. For bulk verification, consider using a paid email verification API
+4. Check if the domain has valid MX records as a basic sanity check
