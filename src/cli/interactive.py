@@ -25,8 +25,8 @@ COPYLEFT_LOGO = """
    ██        ██
      ████████
 [/cyan]
-[bold cyan]Email Tool[/bold cyan] [dim]v1.0.0[/dim]
-[dim]Copyleft (ɔ) 2024 - Free Software[/dim]
+[bold cyan]Email Scrap + Verifier[/bold cyan] [dim]v1.0.0[/dim]
+[dim]Copyleft (ɔ) 2024 - Felipe Carvajal Brown[/dim]
 """
 
 
