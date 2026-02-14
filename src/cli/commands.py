@@ -1,128 +1,155 @@
-"""CLI interface for email verifier tool."""
+"""CLI interface for email tool."""
 import click
 import sys
-from email import message_from_bytes
-from ..fetcher.url_fetcher import URLFetcher
-from ..parser.email_parser import EmailParser
-from ..verifier.spf import SPFVerifier
-from ..verifier.dkim import DKIMVerifier
-from ..verifier.dmarc import DMARCVerifier
-from ..verifier.dns_checks import DNSValidator
-from ..reports.report_generator import ReportGenerator
+from rich.console import Console
+from rich.table import Table
+from rich.panel import Panel
+from ..scraper.email_scraper import EmailScraper
+from ..verifier.email_verifier import EmailVerifier, EmailStatus
+from .interactive import start_interactive
+
+
+console = Console()
 
 
 @click.group()
 @click.version_option(version='1.0.0')
 def cli():
-    """Email Parser and Verification Tool
+    """Email Scraper and Verifier Tool
     
-    Parse email structure or verify email authentication (SPF/DKIM/DMARC/DNS).
+    Parse emails from webpages or verify email addresses via SMTP.
+    
+    Run 'python main.py interactive' for an interactive menu interface.
     """
     pass
+
+
+@cli.command()
+def interactive():
+    """Start interactive menu interface.
+    
+    Provides a visual menu to parse emails or verify addresses
+    without typing commands each time.
+    """
+    start_interactive()
 
 
 @cli.command()
 @click.argument('url')
 @click.option('--timeout', default=30, help='Request timeout in seconds')
 def parse(url: str, timeout: int):
-    """Parse email from URL and display structure.
+    """Scrape email addresses from a webpage.
     
-    URL: URL to fetch the email from (.eml file or raw email)
+    URL: Webpage URL to scrape for email addresses
     """
-    fetcher = URLFetcher(timeout=timeout)
-    parser = EmailParser()
-    reporter = ReportGenerator()
+    scraper = EmailScraper(timeout=timeout)
     
     try:
-        # Fetch email
-        click.echo(f"Fetching email from: {url}")
-        msg = fetcher.fetch(url)
+        console.print(f"\n[cyan]Scraping emails from:[/cyan] {url}")
         
-        # Parse email
-        parsed_email = parser.parse(msg)
+        result = scraper.scrape(url)
         
-        # Generate report
-        reporter.generate_parse_report(parsed_email, url)
+        # Display results
+        console.print()
+        console.print(Panel(
+            f"[bold green]{result.total_found}[/bold green] email(s) found",
+            title="Scrape Results"
+        ))
+        
+        if result.emails:
+            console.print("\n[bold]Found Email Addresses:[/bold]\n")
+            
+            table = Table(show_header=True, header_style="bold cyan")
+            table.add_column("#", style="dim", width=4)
+            table.add_column("Email Address")
+            
+            for idx, email in enumerate(result.emails, 1):
+                table.add_row(str(idx), email)
+            
+            console.print(table)
+        else:
+            console.print("\n[yellow]No email addresses found on this page.[/yellow]")
+        
+        console.print()
         
     except Exception as e:
-        click.echo(f"Error: {str(e)}", err=True)
+        console.print(f"\n[red]Error:[/red] {str(e)}\n", style="bold")
         sys.exit(1)
     finally:
-        fetcher.close()
+        scraper.close()
 
 
 @cli.command()
-@click.argument('url')
-@click.option('--timeout', default=30, help='Request timeout in seconds')
-@click.option('--skip-spf', is_flag=True, help='Skip SPF verification')
-@click.option('--skip-dkim', is_flag=True, help='Skip DKIM verification')
-@click.option('--skip-dmarc', is_flag=True, help='Skip DMARC verification')
-@click.option('--skip-dns', is_flag=True, help='Skip DNS validation')
-def verify(url: str, timeout: int, skip_spf: bool, skip_dkim: bool, skip_dmarc: bool, skip_dns: bool):
-    """Verify email authentication from URL.
+@click.argument('email')
+@click.option('--timeout', default=10, help='SMTP connection timeout in seconds')
+@click.option('--from-email', default='verify@example.com', help='Email to use in MAIL FROM command')
+@click.option('--show-errors', is_flag=True, help='Show detailed connection errors')
+def verify(email: str, timeout: int, from_email: str, show_errors: bool):
+    """Verify if an email address exists via SMTP.
     
-    URL: URL to fetch the email from (.eml file or raw email)
+    EMAIL: Email address to verify
     
-    Performs SPF, DKIM, DMARC, and DNS checks unless skipped.
+    Note: Some providers (Gmail, Outlook, etc.) block verification attempts
+    using Spamhaus and similar spam filters. This may result in "UNKNOWN" status.
     """
-    fetcher = URLFetcher(timeout=timeout)
-    parser = EmailParser()
-    reporter = ReportGenerator()
+    verifier = EmailVerifier(timeout=timeout, from_email=from_email)
     
     try:
-        # Fetch email
-        click.echo(f"Fetching email from: {url}")
-        response = fetcher.session.get(url, timeout=timeout)
-        response.raise_for_status()
-        raw_email = response.content
+        console.print(f"\n[cyan]Verifying email:[/cyan] {email}")
+        console.print("[dim]Checking MX records and attempting SMTP connection...[/dim]\n")
         
-        # Parse email
-        msg = message_from_bytes(raw_email)
-        parsed_email = parser.parse(msg)
+        result = verifier.verify(email)
         
-        click.echo(f"Verifying email from: {parsed_email.from_addr}")
+        # Determine panel color based on status
+        if result.status == EmailStatus.VALID:
+            status_color = "green"
+            status_symbol = "✓"
+        elif result.status == EmailStatus.INVALID:
+            status_color = "red"
+            status_symbol = "✗"
+        elif result.status == EmailStatus.UNKNOWN:
+            status_color = "yellow"
+            status_symbol = "?"
+        else:
+            status_color = "dim"
+            status_symbol = "!"
         
-        # Run verification checks
-        spf_result = None
-        dkim_result = None
-        dmarc_result = None
-        dns_result = None
+        # Display results
+        console.print(Panel(
+            f"[bold {status_color}]{status_symbol} {result.status.value.upper()}[/bold {status_color}]\n{result.reason}",
+            title="Verification Result"
+        ))
         
-        if not skip_spf:
-            click.echo("  Running SPF check...")
-            spf_verifier = SPFVerifier()
-            spf_result = spf_verifier.verify(parsed_email.from_domain)
+        # Details table
+        details_table = Table(show_header=False, box=None)
+        details_table.add_column("Field", style="bold")
+        details_table.add_column("Value")
         
-        if not skip_dkim:
-            click.echo("  Running DKIM check...")
-            dkim_verifier = DKIMVerifier()
-            dkim_result = dkim_verifier.verify(msg, raw_email)
+        details_table.add_row("Email", result.email)
+        details_table.add_row("Status", result.status.value.upper())
         
-        if not skip_dmarc:
-            click.echo("  Running DMARC check...")
-            dmarc_verifier = DMARCVerifier()
-            dmarc_result = dmarc_verifier.verify(parsed_email.from_domain)
+        if result.mx_records:
+            mx_list = "\n".join(f"  • {mx}" for mx in result.mx_records)
+            details_table.add_row("MX Records", mx_list)
+        else:
+            details_table.add_row("MX Records", "[dim]None found[/dim]")
         
-        if not skip_dns:
-            click.echo("  Running DNS validation...")
-            dns_validator = DNSValidator()
-            dns_result = dns_validator.validate_domain(parsed_email.from_domain)
+        console.print("\n[bold]Details:[/bold]\n")
+        console.print(details_table)
         
-        # Generate report
-        reporter.generate_verification_report(
-            email=parsed_email,
-            url=url,
-            spf=spf_result,
-            dkim=dkim_result,
-            dmarc=dmarc_result,
-            dns=dns_result
-        )
+        if show_errors or result.status == EmailStatus.UNKNOWN:
+            console.print(f"\n[dim]{result.details}[/dim]\n")
+        else:
+            console.print()
+        
+        # Add helpful tip for UNKNOWN status
+        if result.status == EmailStatus.UNKNOWN and "spam" in result.reason.lower():
+            console.print("[yellow]💡 Tip:[/yellow] Many email providers block verification to prevent spam.")
+            console.print("[yellow]   This doesn't mean the email is invalid - just that we can't verify it.[/yellow]\n")
         
     except Exception as e:
-        click.echo(f"Error: {str(e)}", err=True)
+        console.print(f"\n[red]Error:[/red] {str(e)}\n", style="bold")
         sys.exit(1)
-    finally:
-        fetcher.close()
 
 
 if __name__ == '__main__':

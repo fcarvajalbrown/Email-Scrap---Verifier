@@ -1,6 +1,8 @@
-# Email Verifier CLI
+# Email Tool CLI
 
-Email parser and verification tool with SPF, DKIM, DMARC, and DNS validation.
+Email scraper and verifier with two separate functions:
+1. **Parse** - Scrape email addresses from webpages
+2. **Verify** - Verify if email addresses exist via SMTP
 
 ## Installation
 
@@ -10,11 +12,9 @@ pip install -r requirements.txt
 
 ## Usage
 
-The tool provides two separate commands:
+### 1. Parse (Scrape Emails from Webpage)
 
-### 1. Parse Email (`parse`)
-
-Parse email structure and display headers, body, and metadata:
+Extract all email addresses found on a webpage:
 
 ```bash
 python main.py parse <URL>
@@ -25,73 +25,87 @@ python main.py parse <URL>
 
 **Example:**
 ```bash
-python main.py parse https://example.com/email.eml
+python main.py parse https://example.com/contact
 ```
 
-### 2. Verify Email (`verify`)
+**What it does:**
+- Fetches the webpage content
+- Extracts all email addresses using regex
+- Filters out common false positives (images, placeholder emails)
+- Displays unique emails found
 
-Run authentication checks (SPF, DKIM, DMARC, DNS):
+---
+
+### 2. Verify (Check Email Existence)
+
+Verify if an email address exists by connecting to mail server:
 
 ```bash
-python main.py verify <URL>
+python main.py verify <EMAIL>
 ```
 
 **Options:**
-- `--timeout INT` - Request timeout in seconds (default: 30)
-- `--skip-spf` - Skip SPF verification
-- `--skip-dkim` - Skip DKIM verification
-- `--skip-dmarc` - Skip DMARC verification
-- `--skip-dns` - Skip DNS validation
+- `--timeout INT` - SMTP connection timeout in seconds (default: 10)
+- `--from-email TEXT` - Email to use in MAIL FROM command (default: verify@example.com)
 
 **Example:**
 ```bash
-# Run all checks
-python main.py verify https://example.com/email.eml
-
-# Skip specific checks
-python main.py verify --skip-dkim --skip-dmarc https://example.com/email.eml
+python main.py verify user@example.com
 ```
+
+**What it does:**
+- Validates email format
+- Looks up MX (mail exchange) records for the domain
+- Attempts SMTP connection to mail server
+- Sends RCPT TO command to check if mailbox exists
+- Reports if email is valid, invalid, or unknown
+
+**Note:** Some mail servers block verification attempts for privacy/security, which may result in "unknown" status even for valid emails.
+
+---
 
 ## Architecture
 
 ```
 email-verifier/
 ├── src/
-│   ├── fetcher/          # URL fetching
-│   │   └── url_fetcher.py
-│   ├── parser/           # Email parsing
-│   │   └── email_parser.py
-│   ├── verifier/         # Authentication checks
-│   │   ├── spf.py
-│   │   ├── dkim.py
-│   │   ├── dmarc.py
-│   │   └── dns_checks.py
-│   ├── reports/          # Report generation
-│   │   └── report_generator.py
-│   └── cli/              # CLI commands
+│   ├── scraper/              # Web scraping
+│   │   └── email_scraper.py
+│   ├── verifier/             # SMTP verification
+│   │   └── email_verifier.py
+│   └── cli/                  # CLI commands
 │       └── commands.py
-├── main.py               # Entry point
+├── main.py                   # Entry point
 └── requirements.txt
 ```
 
-## Verification Checks
+## How It Works
 
-### SPF (Sender Policy Framework)
-- Validates SPF record existence
-- Checks DNS TXT records for SPF policy
-- Reports SPF record syntax and configuration
+### Parse Command
+1. Fetches webpage HTML
+2. Uses regex pattern to find email addresses
+3. Filters out invalid patterns and common false positives
+4. Returns deduplicated list
 
-### DKIM (DomainKeys Identified Mail)
-- Verifies DKIM signature in email headers
-- Validates signature against public key in DNS
-- Reports domain and selector information
+### Verify Command
+1. **Format Validation**: Checks basic email syntax
+2. **DNS Lookup**: Queries MX records for the domain
+3. **SMTP Connection**: Connects to mail server
+4. **Mailbox Check**: Sends RCPT TO command
+5. **Result Interpretation**:
+   - `250` response → Email exists (VALID)
+   - `5xx` response → Email doesn't exist (INVALID)
+   - Connection issues → Cannot verify (UNKNOWN)
 
-### DMARC (Domain-based Message Authentication)
-- Checks DMARC policy at `_dmarc.domain`
-- Reports policy (none/quarantine/reject)
-- Shows alignment requirements and reporting addresses
+## Limitations
 
-### DNS Validation
-- Validates MX records for sender domain
-- Checks A record existence
-- Reports mail server configuration
+**Parse:**
+- Only finds emails visible in HTML source
+- Cannot scrape JavaScript-rendered content
+- May miss emails loaded dynamically
+
+**Verify:**
+- Some mail servers reject verification attempts
+- Catch-all domains always return "valid"
+- Greylisting can cause false "unknown" results
+- Rate limiting may block repeated checks

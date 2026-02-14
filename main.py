@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Main entry point for email verifier CLI."""
+"""Main entry point for email tool CLI."""
 from src.cli.commands import cli
 
 if __name__ == '__main__':
